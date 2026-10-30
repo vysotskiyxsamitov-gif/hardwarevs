@@ -1197,7 +1197,37 @@ const FIGS = {
             g.add(put(Bx(0.1, 2.4, 1.8, '#c084fc', { roughness: 0.6 }), k * 1.5, 3.4, -0.5, 0, 0, -k * 0.5)); g.add(put(Sp(0.5, c), k * 0.8, 0.7, 0.8)); });
     }
 };
-function figBase(g) {
+/* ===== Фигурка: Аниме-девочка (3D-модель из models/anime_girl.glb) ===== */
+DATA.fig.unshift({ id: 'anime', name: 'Аниме-девочка (3D-модель)', vip: true, price: 0, desc: 'Настоящая 3D-модель · стоит на видеокарте' }); // vip: false — если нужно всем
+const ANIME = { gltf: null, state: 0 };
+FIGS.anime = function (g) {
+    if (!ANIME.gltf) {
+        if (ANIME.state === 0 && T.GLTFLoader) {
+            ANIME.state = 1;
+            new T.GLTFLoader().load('models/anime_girl.glb', function (gltf) {
+                ANIME.gltf = gltf;
+                if (parts.fig && state.fig && state.fig.id === 'anime') { disposePart(parts.fig.group); delete parts.fig; sync(); }
+            }, undefined, function () { ANIME.state = 2; toast('Не удалось загрузить models/anime_girl.glb'); });
+        }
+        return;
+    }
+    const m = ANIME.gltf.scene.clone(true);
+    m.traverse(function (o) {
+        if (o.isMesh) {
+            o.castShadow = o.receiveShadow = true;
+            o.material = Array.isArray(o.material) ? o.material.map(function (x) { return x.clone(); }) : o.material.clone();
+        }
+    });
+    let b = new T.Box3().setFromObject(m), s = b.getSize(new T.Vector3());
+    m.scale.setScalar(Math.min(7.5 / s.y, 5.4 / Math.max(s.x, s.z)));
+    m.updateMatrixWorld(true);
+    b = new T.Box3().setFromObject(m);
+    const c = b.getCenter(new T.Vector3());
+    m.position.set(-c.x, 0.5 - b.min.y, -c.z);
+    g.add(m);
+};
+    
+    function figBase(g) {
     g.add(put(Cy(2.9, 3.1, 0.5, '#15131f', { metalness: 0.6 }), 0, 0.25, 0));
     const r = new T.Mesh(new T.TorusGeometry(2.8, 0.09, 8, 48), rgbMat()); r.rotation.x = Math.PI / 2; r.position.y = 0.52; g.add(r);
 }
