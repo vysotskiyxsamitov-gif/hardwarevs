@@ -1106,7 +1106,7 @@ function gpuGeom(L, gpu) {
 
 DATA.gpu.filter(x => x.id === 'rtx3070ti' || x.id === 'rtx3070ti-w').forEach(x => { x.model = 'models/gpu_rtx3070ti_tuf.glb'; });
 DATA.gpu.filter(x => x.id === 'rtx3060' || x.id === 'rtx3060-w').forEach(x => { x.model = 'models/gpu_dualfan.glb'; x.native = true; });
-DATA.mb.filter(x => x.id === 'b550m' || x.id === 'b550m-w').forEach(x => { x.model = 'models/mb_matx.glb'; });
+DATA.mb.filter(x => x.form === 'mATX').forEach(x => { x.model = 'models/mb_matx.glb'; });
 DATA.cooler.filter(x => /^aio(240b?|360)(-w)?$/.test(x.id)).forEach(x => { x.models = ['models/aio_' + x.rad + '.glb', 'models/aio_pump.glb']; });
 const MODEL_CACHE = {};
 function loadModel(url) {
