@@ -1106,13 +1106,15 @@ function gpuGeom(L, gpu) {
 
 DATA.gpu.filter(x => x.id === 'rtx3070ti' || x.id === 'rtx3070ti-w').forEach(x => { x.model = 'models/gpu_rtx3070ti_tuf.glb'; });
 DATA.gpu.filter(x => x.id === 'rtx3060' || x.id === 'rtx3060-w').forEach(x => { x.model = 'models/gpu_dualfan.glb'; x.native = true; });
+DATA.mb.filter(x => x.id === 'b550m' || x.id === 'b550m-w').forEach(x => { x.model = 'models/mb_matx.glb'; });
+DATA.cooler.filter(x => /^aio(240b?|360)(-w)?$/.test(x.id)).forEach(x => { x.models = ['models/aio_' + x.rad + '.glb', 'models/aio_pump.glb']; });
 const MODEL_CACHE = {};
 function loadModel(url) {
     if (MODEL_CACHE[url] || !T.GLTFLoader) return MODEL_CACHE[url];
     MODEL_CACHE[url] = 'loading';
     new T.GLTFLoader().load(url, gltf => {
         MODEL_CACHE[url] = gltf;
-        ['case', 'gpu'].forEach(k => { if (parts[k] && state[k] && state[k].model === url) { disposePart(parts[k].group); delete parts[k]; } });
+        ['case', 'mb', 'gpu', 'cooler'].forEach(k => { if (parts[k] && state[k] && (state[k].model === url || (state[k].models || []).includes(url))) { disposePart(parts[k].group); delete parts[k]; } });
         sync();
     }, undefined, () => { MODEL_CACHE[url] = 'failed'; });
     return MODEL_CACHE[url];
@@ -1172,6 +1174,11 @@ function nativeGpu(gpu, G, g, gltf) {
     });
     g.add(m);
     return g;
+}
+
+function addModel(url, part, g, x, y, z) {
+    const gltf = loadModel(url);
+    return gltf && gltf.scene ? nativeGpu(part, { x0: x, y0: y, z0: z }, g, gltf) : null;
 }
 
 const fMesh = (geo, col, o) => { const m = new T.Mesh(geo, mat(col, o)); m.castShadow = true; return m; };
@@ -1432,6 +1439,7 @@ const BUILDERS = {
 
     mb() {
         const L = layoutNow(), mb = state.mb, g = new T.Group(), W = !!mb.white;
+        if (mb.model && addModel(mb.model, mb, g, L.bx, L.top, L.zb)) return g;
         const amd = mb.vendor === 'amd';
         const pcb = W ? '#e9ecf3' : (amd ? '#1c1117' : '#0e1a2c'), acc = amd ? '#ef4444' : '#38bdf8', hs = W ? '#c9ced9' : '#2b303c';
         const txt = W ? '#1a1a22' : '#e9d5ff', ribs = W ? '#aeb4c2' : '#3a4050';
@@ -1519,15 +1527,17 @@ const BUILDERS = {
                 at(scr, p.x, p.y + 0.1, zc + 4.55 - AIO_SR);
                 g.add(scr); g.userData.aioScreen = scr;
                 g.add(at(new T.Mesh(new T.BoxGeometry(6.2, 0.18, 0.12), rgbMat('all')), p.x, p.y - 2.95, zc + 3.66));
-            } else {
+            } else if (!(cl.models && addModel(cl.models[1], cl, g, p.x, p.y, zc))) {
                 g.add(at(cyl(3.7, 5.0, pumpC, { metalness: 0.6, roughness: 0.35 }), p.x, p.y, zc + 2.5));
                 g.add(at(labelPlane('AIO ' + cl.rad, 4.6, 1.2, W ? '#1a1a22' : '#e9d5ff'), p.x, p.y, zc + 5.05));
                 g.add(at(new T.Mesh(new T.TorusGeometry(2.7, 0.14, 8, 40), rgbMat('all')), p.x, p.y, zc + 5.05));
             }
+            if (!(cl.models && addModel(cl.models[0], cl, g, x0, ry, rz))) {
             g.add(at(box(len, 2.7, fs, W ? '#e6e9f0' : '#20202a', { metalness: 0.5, roughness: 0.5 }), x0 + len / 2, ry, rz));
             for (let i = 0; i < n; i++) {
                 const f = fan(fs, 2.5, 'all', fstyle); f.rotation.x = Math.PI / 2;
                 at(f, x0 + 1.75 + fs * (i + 0.5), ry - 1.35 - 1.25, rz); g.add(f);
+            }
             }
             [0, 1].forEach(j => {
                 const sy = p.y + (j ? -1.6 : 1.6), ez = rz + (j ? 3 : -3), fm = { metalness: 0.85, roughness: 0.3 };
