@@ -417,7 +417,8 @@ const DATA = {
         { id: 'airflow', name: 'Airflow ATX Mesh',          price: 7990,  dims: { x: 46, y: 44, z: 20.5 }, forms: ['ATX', 'mATX', 'ITX'], gpuMax: 38,   thickMax: 7,   coolerMax: 17,   radMax: 360, color: '#1d2228', frame: '#22c55e', fronts: [13, 26, 39],   panel: 'mesh' },
         { id: 'sakura',  name: 'Sakura ATX White-Pink',     price: 11490, dims: { x: 44, y: 43, z: 21 },   forms: ['ATX', 'mATX', 'ITX'], gpuMax: 36,   thickMax: 7.5, coolerMax: 16.5, radMax: 280, wall: 0.4, glassOp: 0.2, color: '#f7e8ef', frame: '#ec4899', fronts: [13, 25, 37] },
         { id: 'micro',   name: 'Micro mATX Tower',          price: 4990,  dims: { x: 37, y: 36, z: 19 },   forms: ['mATX', 'ITX'],        gpuMax: 29,   thickMax: 6.5, coolerMax: 15,   radMax: 120, wall: 0.75, color: '#262b36', frame: '#64748b', fronts: [12, 25] },
-        { id: 'pixel',   name: 'Pixel ITX Glass',           price: 12990, dims: { x: 37, y: 35, z: 17 },   forms: ['ITX'],                gpuMax: 29,   thickMax: 5.5, coolerMax: 7.5,  radMax: 0,   cpuTdpMax: 150, wall: 0.3, glassOp: 0.24, color: '#e5e7eb', frame: '#a78bfa', fronts: [15] }
+        { id: 'pixel',   name: 'Pixel ITX Glass',           price: 12990, dims: { x: 37, y: 35, z: 17 },   forms: ['ITX'],                gpuMax: 29,   thickMax: 5.5, coolerMax: 7.5,  radMax: 0,   cpuTdpMax: 150, wall: 0.3, glassOp: 0.24, color: '#e5e7eb', frame: '#a78bfa', fronts: [15] },
+        { id: 'duoglass', name: 'Duo Glass mATX', price: 7490, dims: { x: 38, y: 43, z: 18 }, forms: ['mATX', 'ITX'], gpuMax: 36, thickMax: 7.5, coolerMax: 16, radMax: 240, color: '#17181c', frame: '#ff7a18', fronts: [], shroud: 8.6, model: 'models/duoglass_case.glb' }
     ],
     mb: mk(['id', 'name', 'chip', 'vendor', 'socket', 'form', 'mem', 'price'], [
         ['h610m',    'Intel H610M mATX (DDR4)',      'H610', 'intel', 'LGA1700', 'mATX', 'DDR4', 6990],
@@ -1104,13 +1105,15 @@ function gpuGeom(L, gpu) {
 }
 
 DATA.gpu.filter(x => x.id === 'rtx3070ti' || x.id === 'rtx3070ti-w').forEach(x => { x.model = 'models/gpu_rtx3070ti_tuf.glb'; });
+DATA.gpu.filter(x => x.id === 'rtx3060' || x.id === 'rtx3060-w').forEach(x => { x.model = 'models/gpu_dualfan.glb'; x.native = true; });
 const MODEL_CACHE = {};
 function loadModel(url) {
     if (MODEL_CACHE[url] || !T.GLTFLoader) return MODEL_CACHE[url];
     MODEL_CACHE[url] = 'loading';
     new T.GLTFLoader().load(url, gltf => {
         MODEL_CACHE[url] = gltf;
-        if (parts.gpu && state.gpu && state.gpu.model === url) { disposePart(parts.gpu.group); delete parts.gpu; sync(); }
+        ['case', 'gpu'].forEach(k => { if (parts[k] && state[k] && state[k].model === url) { disposePart(parts[k].group); delete parts[k]; } });
+        sync();
     }, undefined, () => { MODEL_CACHE[url] = 'failed'; });
     return MODEL_CACHE[url];
 }
@@ -1118,6 +1121,7 @@ const FAN_NODES = { Cylinder: 1, Cylinder001: 1, Cylinder002: 1, Cylinder003: 1,
 function gpuFromModel(gpu, G, g) {
     const gltf = loadModel(gpu.model);
     if (!gltf || !gltf.scene) return null;
+    if (gpu.native) return nativeGpu(gpu, G, g, gltf);
     const s = gpu.len / 4.89, H = G.z1 - G.z0, m = gltf.scene.clone(true);
     m.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material = o.material.clone(); } });
     if (gpu.white) m.traverse(o => {
@@ -1145,6 +1149,28 @@ function gpuFromModel(gpu, G, g) {
         g.add(at(box(0.2, gpu.thick * 0.03, H * 0.16, hdmi ? '#9aa1ad' : '#15151b', { metalness: 0.9 }), G.x0 - 0.42, hy, cz));
     }
     g.add(at(new T.Mesh(new T.BoxGeometry(gpu.len * 0.86, 0.26, 0.12), rgbMat('gpu')), G.x0 + gpu.len / 2, G.y1 - 0.35, G.z1 + 0.06));
+    return g;
+}
+
+/* Своя модель из Blender: метры, x=0 у планки, y=0 у вентиляторов, z=0 у края платы */
+function nativeGpu(gpu, G, g, gltf) {
+    const m = gltf.scene.clone(true);
+    m.scale.setScalar(100);
+    m.position.set(G.x0, G.y0, G.z0);
+    m.traverse(o => {
+        if (/^Fan_Rotor/.test(o.name)) {
+            let a = 0;
+            CTX.spin.push({ o: { rotation: { get z() { return a; }, set z(v) { o.rotateY(v - a); a = v; } } }, sp: 7 });
+        }
+        if (!o.isMesh) return;
+        if (o.material.name === 'Accent_Orange') { o.material = rgbMat('gpu'); return; }
+        o.material = o.material.clone();
+        o.material.side = T.DoubleSide;
+        o.material.metalness = Math.min(o.material.metalness, 0.5);
+        if (gpu.white && /^GPU_(Shroud|Grey)/.test(o.material.name)) o.material.color.set('#e9ecf3');
+        o.castShadow = o.receiveShadow = true;
+    });
+    g.add(m);
     return g;
 }
 
@@ -1233,6 +1259,7 @@ FIGS.anime = function (g) {
 }
 
 function shroudH(c) {
+    if (c.shroud) return c.shroud;
     const hmax = Math.max.apply(null, c.forms.map(f => FORMS[f].h));
     return Math.max(5, Math.min(9.6, c.dims.y - 3 - hmax - 1.2));
 }
@@ -1285,9 +1312,43 @@ function aioReset() { aioClear(); aioShow(aioScreenTex()); }
 /* 3D: СБОРЩИКИ ДЕТАЛЕЙ */
 const shroudX1 = c => c.fronts.length ? c.dims.x - 3.2 : c.dims.x - 0.4;
 
+/* Модель из Blender: метры -> см; задняя стенка в x=0, лоток платы в z=0, дно в y=0 */
+function caseFromModel(c) {
+    const gltf = loadModel(c.model);
+    if (!gltf || !gltf.scene) return null;
+    const g = new T.Group(), m = gltf.scene.clone(true), glass = new T.Group(), side = [];
+    m.rotation.y = Math.PI / 2;
+    m.scale.setScalar(100);
+    m.position.set(19, -2, 7);
+    const glassMat = mat('#9bb8ff', { transparent: true, opacity: 0.14, roughness: 0.05, metalness: 0.2, depthWrite: false });
+    m.traverse(o => {
+        if (!o.isMesh) return;
+        const name = o.material.name;
+        if (name === 'Tinted_Glass') o.material = glassMat.clone();
+        else if (name === 'Accent_Orange') o.material = rgbMat('all');
+        else {
+            o.material = o.material.clone();
+            o.material.metalness = Math.min(o.material.metalness, 0.5);
+            o.castShadow = o.receiveShadow = true;
+        }
+        if (/^(Glass_Side|Print_Side|Thumbscrew)/.test(o.name)) side.push(o);
+        if (/^Right_Panel/.test(o.name)) g.userData.back = o;
+    });
+    g.add(m);
+    g.updateMatrixWorld(true);
+    side.forEach(o => glass.attach(o));
+    glass.visible = glassOn;
+    g.add(glass);
+    g.userData.glass = glass;
+    const rf = fan(12, 2.5, 'all', fanCfg.rear); rf.rotation.y = Math.PI / 2; g.add(at(rf, 1.8, 33.7, 9.9));
+    return g;
+}
+
 const BUILDERS = {
     case() {
-        const c = state.case, D = c.dims, g = new T.Group();
+        const c = state.case, D = c.dims;
+        if (c.model) { const mg = caseFromModel(c); if (mg) return mg; }
+        const g = new T.Group();
         const body = c.color, fr = c.frame, mo = { metalness: 0.5, roughness: 0.55 };
         const WALL_DEF = { solid: 1, mesh: 0.85, glass: 0.7, aquarium: 0.2 };
         const wo = c.wall != null ? c.wall : WALL_DEF[c.panel || 'glass'];
